@@ -341,23 +341,52 @@
       }
     }
 
-    function renderBinding(identity, current) {
+    function renderBinding(account, current) {
+      const {identity, binding} = account;
       if (identity) {
         const card = cardText('已綁定為「' + identity.name + '」。如需換綁，請聯絡人資。');
         card.append(button('前往我的任務', () => visit('tasks')));
         return;
       }
+      if (!binding) {
+        cardText('綁定功能正在更新，請稍後重新開啟。');
+        return;
+      }
+      if (!binding.name) {
+        const card = cardText('請透過公司既有聯絡管道，將下方 LINE 識別資料交由人資核對本人。核對完成後，回到這裡重新查詢。');
+        const label = element('label', '我的 LINE 識別資料');
+        const reference = element('input');
+        reference.type = 'text';
+        reference.readOnly = true;
+        reference.value = binding.lineUserId;
+        label.append(reference);
+        card.append(label);
+        const actions = element('div', '', 'actions');
+        actions.append(button('複製識別資料', async () => {
+          try {
+            await navigator.clipboard.writeText(reference.value);
+            if (current === revision) message('已複製。請依公司流程交由人資核對。');
+          } catch {
+            if (current === revision) message('請長按欄位，手動選取並複製。');
+          }
+        }, 'btn alt'));
+        actions.append(button('重新查詢核對狀態', () => loadView('bind')));
+        card.append(actions);
+        return;
+      }
       const form = element('form', '', 'card');
-      form.append(element('p', '請向人資領取 24 小時內有效的單次綁定碼，再輸入下方欄位。'));
-      const label = element('label', '單次綁定碼');
-      const code = element('input');
-      code.type = 'text';
-      code.required = true;
-      code.maxLength = 48;
-      code.autocomplete = 'off';
-      code.autocapitalize = 'characters';
-      code.spellcheck = false;
-      label.append(code);
+      form.append(element('p', '人資已核對這個 LINE 帳號，請選取下方姓名完成綁定。'));
+      const label = element('label', '姓名');
+      const name = element('select');
+      name.required = true;
+      const placeholder = element('option', '請選擇本人姓名');
+      placeholder.value = '';
+      placeholder.disabled = true;
+      placeholder.selected = true;
+      const option = element('option', binding.name);
+      option.value = binding.name;
+      name.append(placeholder, option);
+      label.append(name);
       const submit = element('button', '確認綁定', 'btn');
       submit.type = 'submit';
       form.append(label, submit);
@@ -365,13 +394,12 @@
       form.addEventListener('submit', async event => {
         event.preventDefault();
         submit.disabled = true;
-        message('正在確認綁定碼…');
+        message('正在確認綁定…');
         try {
-          await callApi('bind', {code:code.value.trim()});
+          await callApi('bind', {name: name.value});
           if (current !== revision) return;
           const destination = returnView || 'tasks';
           returnView = null;
-          code.value = '';
           visit(destination, true);
         } catch (error) {
           if (current === revision) message(error.message, true);
@@ -394,7 +422,7 @@
         identityLabel.hidden = !identity;
         identityLabel.textContent = identity ? identity.name + (identity.admin ? ' · 管理者' : '') : '';
         if (view === 'bind') {
-          renderBinding(identity, current);
+          renderBinding(account, current);
         } else if (!identity) {
           returnView = view;
           visit('bind', true);
